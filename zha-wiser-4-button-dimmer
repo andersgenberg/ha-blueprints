@@ -2,9 +2,8 @@ blueprint:
   name: Wiser 4-Button Dimmer (ZHA - 2 Lights)
   description: >
     Control and smoothly dim two separate lights or light groups using a Schneider Exxact Wiser 4-button wireless switch (FLS/SYSTEM-M/4) via ZHA.
-    Left column controls Light 1 (Button 1 = On/Dim Up, Button 2 = Off/Dim Down).
-    Right column controls Light 2 (Button 3 = On/Dim Up, Button 4 = Off/Dim Down).
-    NOTE: Requires the switch to be set to 2-channel mode.
+    Left column (Endpoint 22) controls Light 1 (Button 1 = On/Dim Up, Button 2 = Off/Dim Down).
+    Right column (Endpoint 21) controls Light 2 (Button 3 = On/Dim Up, Button 4 = Off/Dim Down).
   domain: automation
 
   input:
@@ -18,14 +17,14 @@ blueprint:
 
     light_1:
       name: Light 1 (Left column)
-      description: Light or light group controlled by button 1 (up) and button 2 (down).
+      description: Light or light group controlled by left buttons (Endpoint 22).
       selector:
         entity:
           domain: light
 
     light_2:
       name: Light 2 (Right column)
-      description: Light or light group controlled by button 3 (up) and button 4 (down).
+      description: Light or light group controlled by right buttons (Endpoint 21).
       selector:
         entity:
           domain: light
@@ -66,8 +65,7 @@ blueprint:
           mode: slider
 
 variables:
-  step_up: !input brightness_step_pct
-  step_down: "{{ -1 * (step_up | int) }}"
+  step_pct: !input brightness_step_pct
   trans_time: !input transition
   step_delay: !input delay
   target_light_1: !input light_1
@@ -77,12 +75,12 @@ mode: restart
 max_exceeded: silent
 
 triggers:
-  # --- LEFT COLUMN (Endpoint 1 -> Light 1) ---
+  # --- LEFT COLUMN (Endpoint 22 -> Light 1) ---
   - trigger: event
     event_type: zha_event
     event_data:
       device_id: !input remote
-      endpoint_id: 1
+      endpoint_id: 22
       command: "on"
     id: left_up_short
 
@@ -90,7 +88,7 @@ triggers:
     event_type: zha_event
     event_data:
       device_id: !input remote
-      endpoint_id: 1
+      endpoint_id: 22
       command: "off"
     id: left_down_short
 
@@ -98,28 +96,28 @@ triggers:
     event_type: zha_event
     event_data:
       device_id: !input remote
-      endpoint_id: 1
+      endpoint_id: 22
       command: move_with_on_off
-      args:
-        - 0
+      params:
+        move_mode: 0
     id: left_up_hold
 
   - trigger: event
     event_type: zha_event
     event_data:
       device_id: !input remote
-      endpoint_id: 1
+      endpoint_id: 22
       command: move
-      args:
-        - 1
+      params:
+        move_mode: 1
     id: left_down_hold
 
-  # --- RIGHT COLUMN (Endpoint 2 -> Light 2) ---
+  # --- RIGHT COLUMN (Endpoint 21 -> Light 2) ---
   - trigger: event
     event_type: zha_event
     event_data:
       device_id: !input remote
-      endpoint_id: 2
+      endpoint_id: 21
       command: "on"
     id: right_up_short
 
@@ -127,7 +125,7 @@ triggers:
     event_type: zha_event
     event_data:
       device_id: !input remote
-      endpoint_id: 2
+      endpoint_id: 21
       command: "off"
     id: right_down_short
 
@@ -135,20 +133,20 @@ triggers:
     event_type: zha_event
     event_data:
       device_id: !input remote
-      endpoint_id: 2
+      endpoint_id: 21
       command: move_with_on_off
-      args:
-        - 0
+      params:
+        move_mode: 0
     id: right_up_hold
 
   - trigger: event
     event_type: zha_event
     event_data:
       device_id: !input remote
-      endpoint_id: 2
+      endpoint_id: 21
       command: move
-      args:
-        - 1
+      params:
+        move_mode: 1
     id: right_down_hold
 
   # --- RELEASE BUTTON (Stops ongoing dimming loop via mode: restart) ---
@@ -191,10 +189,10 @@ actions:
                   target:
                     entity_id: "{{ target_light_1 }}"
                   data:
-                    brightness_step_pct: "{{ step_up }}"
-                    transition: "{{ trans_time }}"
+                    brightness_step_pct: "{{ step_pct | int }}"
+                    transition: "{{ trans_time | float }}"
                 - delay:
-                    milliseconds: "{{ step_delay }}"
+                    milliseconds: "{{ step_delay | int }}"
 
       # Light 1: Dim DOWN
       - conditions:
@@ -208,10 +206,10 @@ actions:
                   target:
                     entity_id: "{{ target_light_1 }}"
                   data:
-                    brightness_step_pct: "{{ step_down }}"
-                    transition: "{{ trans_time }}"
+                    brightness_step_pct: "{{ -1 * (step_pct | int) }}"
+                    transition: "{{ trans_time | float }}"
                 - delay:
-                    milliseconds: "{{ step_delay }}"
+                    milliseconds: "{{ step_delay | int }}"
 
       # Light 2: Turn On
       - conditions:
@@ -243,10 +241,10 @@ actions:
                   target:
                     entity_id: "{{ target_light_2 }}"
                   data:
-                    brightness_step_pct: "{{ step_up }}"
-                    transition: "{{ trans_time }}"
+                    brightness_step_pct: "{{ step_pct | int }}"
+                    transition: "{{ trans_time | float }}"
                 - delay:
-                    milliseconds: "{{ step_delay }}"
+                    milliseconds: "{{ step_delay | int }}"
 
       # Light 2: Dim DOWN
       - conditions:
@@ -260,7 +258,7 @@ actions:
                   target:
                     entity_id: "{{ target_light_2 }}"
                   data:
-                    brightness_step_pct: "{{ step_down }}"
-                    transition: "{{ trans_time }}"
+                    brightness_step_pct: "{{ -1 * (step_pct | int) }}"
+                    transition: "{{ trans_time | float }}"
                 - delay:
-                    milliseconds: "{{ step_delay }}"
+                    milliseconds: "{{ step_delay | int }}"
