@@ -1,0 +1,266 @@
+blueprint:
+  name: Wiser 4-Button Dimmer (ZHA - 2 Lights)
+  description: >
+    Control and smoothly dim two separate lights or light groups using a Schneider Exxact Wiser 4-button wireless switch (FLS/SYSTEM-M/4) via ZHA.
+    Left column controls Light 1 (Button 1 = On/Dim Up, Button 2 = Off/Dim Down).
+    Right column controls Light 2 (Button 3 = On/Dim Up, Button 4 = Off/Dim Down).
+    NOTE: Requires the switch to be set to 2-channel mode.
+  domain: automation
+
+  input:
+    remote:
+      name: Wiser 4-Button Switch
+      description: Select your FLS/SYSTEM-M/4 device.
+      selector:
+        device:
+          integration: zha
+          model: FLS/SYSTEM-M/4
+
+    light_1:
+      name: Light 1 (Left column)
+      description: Light or light group controlled by button 1 (up) and button 2 (down).
+      selector:
+        entity:
+          domain: light
+
+    light_2:
+      name: Light 2 (Right column)
+      description: Light or light group controlled by button 3 (up) and button 4 (down).
+      selector:
+        entity:
+          domain: light
+
+    brightness_step_pct:
+      name: Brightness Step (%)
+      description: Percentage change per step while holding a button.
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 50
+          unit_of_measurement: "%"
+          mode: slider
+
+    transition:
+      name: Transition Time (seconds)
+      description: Smoothness of each dimming step.
+      default: 0.2
+      selector:
+        number:
+          min: 0
+          max: 2
+          step: 0.1
+          unit_of_measurement: "s"
+          mode: slider
+
+    delay:
+      name: Step Delay (milliseconds)
+      description: Pause between each dimming step (controls overall dimming speed).
+      default: 300
+      selector:
+        number:
+          min: 100
+          max: 2000
+          step: 50
+          unit_of_measurement: "ms"
+          mode: slider
+
+variables:
+  step_up: !input brightness_step_pct
+  step_down: "{{ -1 * (step_up | int) }}"
+  trans_time: !input transition
+  step_delay: !input delay
+  target_light_1: !input light_1
+  target_light_2: !input light_2
+
+mode: restart
+max_exceeded: silent
+
+triggers:
+  # --- LEFT COLUMN (Endpoint 1 -> Light 1) ---
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      endpoint_id: 1
+      command: "on"
+    id: left_up_short
+
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      endpoint_id: 1
+      command: "off"
+    id: left_down_short
+
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      endpoint_id: 1
+      command: move_with_on_off
+      args:
+        - 0
+    id: left_up_hold
+
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      endpoint_id: 1
+      command: move
+      args:
+        - 1
+    id: left_down_hold
+
+  # --- RIGHT COLUMN (Endpoint 2 -> Light 2) ---
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      endpoint_id: 2
+      command: "on"
+    id: right_up_short
+
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      endpoint_id: 2
+      command: "off"
+    id: right_down_short
+
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      endpoint_id: 2
+      command: move_with_on_off
+      args:
+        - 0
+    id: right_up_hold
+
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      endpoint_id: 2
+      command: move
+      args:
+        - 1
+    id: right_down_hold
+
+  # --- RELEASE BUTTON (Stops ongoing dimming loop via mode: restart) ---
+  - trigger: event
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: stop
+    id: release
+
+actions:
+  - choose:
+      # Light 1: Turn On
+      - conditions:
+          - condition: trigger
+            id: left_up_short
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: "{{ target_light_1 }}"
+
+      # Light 1: Turn Off
+      - conditions:
+          - condition: trigger
+            id: left_down_short
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: "{{ target_light_1 }}"
+
+      # Light 1: Dim UP
+      - conditions:
+          - condition: trigger
+            id: left_up_hold
+        sequence:
+          - repeat:
+              count: 30
+              sequence:
+                - action: light.turn_on
+                  target:
+                    entity_id: "{{ target_light_1 }}"
+                  data:
+                    brightness_step_pct: "{{ step_up }}"
+                    transition: "{{ trans_time }}"
+                - delay:
+                    milliseconds: "{{ step_delay }}"
+
+      # Light 1: Dim DOWN
+      - conditions:
+          - condition: trigger
+            id: left_down_hold
+        sequence:
+          - repeat:
+              count: 30
+              sequence:
+                - action: light.turn_on
+                  target:
+                    entity_id: "{{ target_light_1 }}"
+                  data:
+                    brightness_step_pct: "{{ step_down }}"
+                    transition: "{{ trans_time }}"
+                - delay:
+                    milliseconds: "{{ step_delay }}"
+
+      # Light 2: Turn On
+      - conditions:
+          - condition: trigger
+            id: right_up_short
+        sequence:
+          - action: light.turn_on
+            target:
+              entity_id: "{{ target_light_2 }}"
+
+      # Light 2: Turn Off
+      - conditions:
+          - condition: trigger
+            id: right_down_short
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: "{{ target_light_2 }}"
+
+      # Light 2: Dim UP
+      - conditions:
+          - condition: trigger
+            id: right_up_hold
+        sequence:
+          - repeat:
+              count: 30
+              sequence:
+                - action: light.turn_on
+                  target:
+                    entity_id: "{{ target_light_2 }}"
+                  data:
+                    brightness_step_pct: "{{ step_up }}"
+                    transition: "{{ trans_time }}"
+                - delay:
+                    milliseconds: "{{ step_delay }}"
+
+      # Light 2: Dim DOWN
+      - conditions:
+          - condition: trigger
+            id: right_down_hold
+        sequence:
+          - repeat:
+              count: 30
+              sequence:
+                - action: light.turn_on
+                  target:
+                    entity_id: "{{ target_light_2 }}"
+                  data:
+                    brightness_step_pct: "{{ step_down }}"
+                    transition: "{{ trans_time }}"
+                - delay:
+                    milliseconds: "{{ step_delay }}"
